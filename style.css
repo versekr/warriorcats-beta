@@ -136,6 +136,21 @@ background-repeat: repeat;
 background-attachment: fixed;
 background-size: 300px;
 }
+.birchfor,
+.birchfor2,
+.plain,
+.wetnook,
+.woodlands {
+background-position: center;
+background-repeat: no-repeat;
+background-attachment: fixed;
+background-size: cover;
+}
+.birchfor { background-image: url("images/birchfor.png"); }
+.birchfor2 { background-image: url("images/birchfor2.png"); }
+.plain { background-image: url("images/plain.png"); }
+.wetnook { background-image: url("images/wetnook.png"); }
+.woodlands { background-image: url("images/woodlands.png"); }
 .path {
 background-image: url("images/path.jpg");
 background-position: center;
@@ -190,6 +205,34 @@ background-position: center;
 background-repeat: repeat;
 background-attachment: fixed;
 background-size: 1920px;
+}
+#centre-water {
+position: fixed;
+left: 29vw;
+top: 10vh;
+width: 29vw;
+height: 30vh;
+padding: 0;
+border: 0;
+border-radius: 45%;
+background: transparent;
+box-shadow: none;
+outline: none;
+appearance: none;
+-webkit-appearance: none;
+-webkit-tap-highlight-color: transparent;
+z-index: 2500;
+cursor: pointer;
+}
+#centre-water:hover,
+#centre-water:focus,
+#centre-water:focus-visible,
+#centre-water:active {
+transform: none;
+background: transparent;
+box-shadow: none;
+outline: none;
+filter: none;
 }
 .lawn {
 background-image: url("images/lawn.jpg");
@@ -908,6 +951,19 @@ flex: 1;
 overflow-y: auto;
 margin-bottom: 15px;
 text-align: left;
+}
+#admin-ban-modal .players-box {
+gap: 10px;
+}
+#admin-ban-modal input,
+#admin-ban-modal textarea {
+width: 100%;
+margin: 0;
+font: inherit;
+}
+#admin-ban-error {
+min-height: 20px;
+color: var(--light-gold);
 }
 
 /* ===== МОДАЛКА СОСТОЯНИЯ ===== */
@@ -1838,6 +1894,7 @@ body { padding: 10px; }
 .left-panel { top: 5px; left: 5px; }
 .panel-container { top: 5px; right: 5px; width: 240px; }
 .location-info { top: auto; bottom: 10px; left: 10px; font-size: 14px; padding: 6px 12px; }
+#centre-water { left: 16vw; top: 8vh; width: 68vw; height: 34vh; }
 .inventory-box, .players-box, .condition-box { width: 95%; padding: 15px; }
 .inventory-items.inventory-layout { grid-template-columns: minmax(0, 1fr) 150px; gap: 10px; }
 .inventory-crafting-actions { padding-left: 10px; }

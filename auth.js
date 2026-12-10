@@ -4,16 +4,42 @@
 // ==========================================
 
 const accountsRef = db.ref('accounts');
+const ACCOUNT_API_BASE_URL = String(window.ACCOUNT_API_URL || '').replace(/\/+$/, '');
 
-// ===== ХЕШ ПАРОЛЯ =====
-function hashPassword(password) {
-let hash = 0;
-for (let i = 0; i < password.length; i++) {
-const char = password.charCodeAt(i);
-hash = ((hash << 5) - hash) + char;
-hash = hash & hash;
+let accountSessionPromise = null;
+
+async function accountApi(path, body, idToken) {
+if (!ACCOUNT_API_BASE_URL) {
+throw new Error('Сервис аккаунтов не настроен. Укажи адрес backend в account-config.js.');
 }
-return 'h_' + Math.abs(hash).toString(36) + '_' + password.length;
+const headers = { 'Content-Type': 'application/json' };
+if (idToken) headers.Authorization = `Bearer ${idToken}`;
+const response = await fetch(`${ACCOUNT_API_BASE_URL}${path}`, {
+method: 'POST',
+headers,
+body: JSON.stringify(body || {})
+});
+let result;
+try {
+result = await response.json();
+} catch (error) {
+throw new Error(`Сервис аккаунтов вернул некорректный ответ (${response.status}).`);
+}
+if (!response.ok) throw new Error(result.error || `Ошибка сервиса аккаунтов (${response.status}).`);
+return result;
+}
+
+async function establishAccountSession(result) {
+if (!result || !result.customToken || !result.login || !result.catData) {
+throw new Error('Сервис аккаунтов вернул неполные данные.');
+}
+await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+await firebase.auth().signInWithCustomToken(result.customToken);
+localStorage.setItem('catData', JSON.stringify(result.catData));
+localStorage.setItem('playerId', result.playerId || result.catData.playerId);
+localStorage.setItem('numericId', result.numericId || result.catData.numericId || '00');
+localStorage.setItem('currentLogin', result.login);
+accountSessionPromise = null;
 }
 
 // ===== ЭКРАНЫ =====
@@ -40,7 +66,7 @@ if (err) err.textContent = '';
 }
 
 // ===== ВХОД =====
-function loginAccount() {
+async function loginAccount() {
 const login = document.getElementById('loginName').value.trim().toLowerCase();
 const password = document.getElementById('loginPass').value;
 const errorEl = document.getElementById('login-error');
@@ -50,33 +76,17 @@ errorEl.textContent = 'Заполни все поля';
 return;
 }
 
-const passHash = hashPassword(password);
-
-accountsRef.child(login).once('value', (snap) => {
-const data = snap.val();
-if (!data) {
-errorEl.textContent = 'Аккаунт не найден';
-return;
-}
-if (data.password !== passHash) {
-errorEl.textContent = 'Неверный пароль';
-return;
-}
-if ((data.catData.health || 0) <= 0) {
-errorEl.textContent = 'Этот персонаж мёртв';
-return;
-}
-// Успешный вход
-localStorage.setItem('catData', JSON.stringify(data.catData));
-localStorage.setItem('playerId', data.playerId);
-localStorage.setItem('numericId', data.numericId || data.catData.numericId || '00');
-localStorage.setItem('currentLogin', login);
+try {
+const result = await accountApi('/api/auth/login', { login, password });
+await establishAccountSession(result);
 window.location.href = 'profile.html';
-});
+} catch (error) {
+errorEl.textContent = error.message;
+}
 }
 
 // ===== РЕГИСТРАЦИЯ =====
-function saveCharacter() {
+async function saveCharacter() {
 const login = document.getElementById('catLogin').value.trim().toLowerCase();
 const password = document.getElementById('catPassword').value;
 const errorEl = document.getElementById('register-error');
@@ -85,8 +95,8 @@ if (!login || !/^[a-z0-9_]{3,20}$/.test(login)) {
 errorEl.textContent = 'Логин: 3-20 символов, латиница, цифры, _';
 return;
 }
-if (!password || password.length < 4) {
-errorEl.textContent = 'Пароль: минимум 4 символа';
+if (!password || password.length < 8) {
+errorEl.textContent = 'Пароль: минимум 8 символов';
 return;
 }
 const name = document.getElementById('catName').value.trim();
@@ -95,78 +105,39 @@ errorEl.textContent = 'Имя кота: 2-20 символов';
 return;
 }
 
-accountsRef.child(login).once('value', (snap) => {
-if (snap.exists()) {
-errorEl.textContent = 'Такой логин уже занят';
-return;
-}
-
-getNumericId((numericId) => {
-const playerId = 'player_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-const catData = {
-name: name,
+try {
+const result = await accountApi('/api/auth/register', {
+login,
+password,
+name,
 gender: document.getElementById('catGender').value,
 color: selectedColor,
 eyes: selectedEyes,
-pattern: selectedPattern,
-role: document.getElementById('catRole').value,
-numericId: numericId,
-login: login,
-health: 100,
-hunger: 50,
-energy: 80,
-thirst: 50,
-level: 1,
-strength: 10,
-agility: 12,
-inventory: [],
-posX: 300,
-posY: 400,
-createdAt: Date.now(),
-condition: {
-temperature: 38.5,
-pulse: 140,
-blood: 5.0,
-oxygen: 98,
-brokenBones: [],
-pain: 0,
-infection: 0,
-poison: 0,
-diseases: []
-}
-};
-
-const passHash = hashPassword(password);
-
-accountsRef.child(login).set({
-password: passHash,
-playerId: playerId,
-numericId: numericId,
-catData: catData
-}).then(() => {
-localStorage.setItem('catData', JSON.stringify(catData));
-localStorage.setItem('playerId', playerId);
-localStorage.setItem('numericId', numericId);
-localStorage.setItem('currentLogin', login);
+pattern: selectedPattern
+});
+await establishAccountSession(result);
 window.location.href = 'locations/forest.html';
-}).catch((err) => {
-errorEl.textContent = 'Ошибка регистрации: ' + err.message;
-});
-});
-});
+} catch (error) {
+errorEl.textContent = error.message;
+}
 }
 // ===== АВТОСОХРАНЕНИЕ В FIREBASE =====
 function saveAccount() {
 const login = localStorage.getItem('currentLogin');
 if (!login) return Promise.resolve(false);
 if ((player.health || 0) <= 0) return Promise.resolve(false);
+const currentUser = firebase.auth().currentUser;
+if (!currentUser || currentUser.uid !== login) {
+return Promise.reject(new Error('Нет действительной сессии аккаунта.'));
+}
 const currentLocation = typeof getCurrentLocation === 'function' ? getCurrentLocation() : 'Неизвестно';
 if (currentLocation !== 'Неизвестно') player.location = currentLocation;
 const accountRef = accountsRef.child(login);
 return accountRef.once('value').then((snapshot) => {
 const account = snapshot.val();
-if (!player.skin && account && account.catData && account.catData.skin) {
-player.skin = account.catData.skin;
+if (account && account.catData) {
+player.role = account.catData.role || player.role;
+if (!player.skin && account.catData.skin) player.skin = account.catData.skin;
 }
 localStorage.setItem('catData', JSON.stringify(player));
 return accountRef.update({ catData: player });
@@ -178,6 +149,15 @@ throw error;
 
 function getSavedGameLocation(catData) {
 const locationMap = {
+'Березовый лес-23': 'locations/birchfor.html',
+'Березовый лес-25': 'locations/birchfor2.html',
+'Березовый лес': 'locations/birchfor.html',
+'Равнина-24': 'locations/plain.html',
+'Равнина': 'locations/plain.html',
+'Мокрый закуток-22': 'locations/wetnook.html',
+'Мокрый закуток': 'locations/wetnook.html',
+'Перелесок-21': 'locations/woodlands.html',
+'Перелесок': 'locations/woodlands.html',
 'Лес-01': 'locations/forest.html',
 'Лес-04': 'locations/forest2.html',
 'Река-02': 'locations/river.html',
@@ -206,35 +186,36 @@ return locationMap[catData && catData.location] || 'locations/forest.html';
 // ===== ЗАГРУЗКА СОХРАНЕНИЯ =====
 function loadGame() {
 const login = localStorage.getItem('currentLogin');
-const save = localStorage.getItem('catData');
-
-if (login) {
-accountsRef.child(login).once('value', (snap) => {
-const data = snap.val();
-if (data && data.catData) {
-localStorage.setItem('catData', JSON.stringify(data.catData));
-window.location.href = getSavedGameLocation(data.catData);
-} else if (save) {
-window.location.href = getSavedGameLocation(JSON.parse(save));
-} else {
-alert('Сохранение не найдено!');
+if (!login) {
+alert('Войди в аккаунт, чтобы загрузить сохранение.');
+return;
 }
+requireAccountSession().then((authorized) => {
+if (!authorized) return;
+return accountsRef.child(login).once('value').then((snapshot) => {
+const account = snapshot.val();
+if (!account || !account.catData) throw new Error('Сохранение не найдено.');
+localStorage.setItem('catData', JSON.stringify(account.catData));
+window.location.href = getSavedGameLocation(account.catData);
+});
 }).catch((error) => {
 console.error('Не удалось загрузить сохранение:', error);
-alert('Не удалось загрузить сохранение. Проверь подключение и попробуй снова.');
+alert('Не удалось загрузить сохранение: ' + error.message);
 });
-} else if (save) {
-window.location.href = getSavedGameLocation(JSON.parse(save));
-} else {
-alert('Сохранение не найдено!');
-}
 }
 
 // ===== ВЫХОД =====
 function logoutAccount() {
 if (confirm('Выйти из аккаунта?')) {
-const finishLogout = () => {
-if (typeof myOnlineRef !== 'undefined' && myOnlineRef) myOnlineRef.remove();
+const finishLogout = async () => {
+if (typeof myOnlineRef !== 'undefined' && myOnlineRef) {
+try {
+await myOnlineRef.remove();
+} catch (error) {
+console.warn('Не удалось удалить онлайн-запись при выходе:', error);
+}
+}
+await firebase.auth().signOut();
 localStorage.removeItem('currentLogin');
 localStorage.removeItem('catData');
 localStorage.removeItem('playerId');
@@ -242,8 +223,9 @@ localStorage.removeItem('numericId');
 window.location.href = 'index.html';
 };
 if (typeof saveAccount === 'function') {
-saveAccount().then(finishLogout).catch(() => {
-alert('Не удалось сохранить персонажа. Проверь подключение и попробуй выйти ещё раз.');
+saveAccount().then(finishLogout).catch((error) => {
+console.error('Не удалось сохранить персонажа перед выходом:', error);
+if (confirm('Не удалось сохранить персонажа. Выйти без сохранения?')) finishLogout();
 });
 } else {
 finishLogout();
@@ -253,9 +235,95 @@ finishLogout();
 
 // ===== ПРОВЕРКА АВТОРИЗАЦИИ ДЛЯ ЛОКАЦИЙ =====
 function checkAuth() {
+return requireAccountSession();
+}
+
+function requireAccountSession() {
+if (accountSessionPromise) return accountSessionPromise;
 const login = localStorage.getItem('currentLogin');
 if (!login) {
-window.location.href = 'index.html';
+window.location.replace('index.html');
+return Promise.resolve(false);
+}
+accountSessionPromise = new Promise((resolve) => {
+let unsubscribe = null;
+unsubscribe = firebase.auth().onAuthStateChanged(async (user) => {
+if (unsubscribe) unsubscribe();
+if (!user || user.uid !== login) {
+window.location.replace('index.html');
+resolve(false);
+return;
+}
+try {
+await accountApi('/api/session', {}, await user.getIdToken());
+resolve(true);
+} catch (error) {
+console.error('Проверка сессии не пройдена:', error);
+alert(error.message);
+window.location.replace('index.html');
+resolve(false);
+}
+});
+});
+return accountSessionPromise;
+}
+
+async function updateAdminPanelButton() {
+const button = document.getElementById('admin-panel-button');
+if (!button) return;
+try {
+const user = firebase.auth().currentUser;
+if (!user) return;
+const result = await accountApi('/api/admin/status', {}, await user.getIdToken());
+button.style.display = result.isAdmin ? 'block' : 'none';
+} catch (error) {
+console.error('Не удалось проверить права владельца:', error);
+}
+}
+
+async function openAdminPanel() {
+const user = firebase.auth().currentUser;
+if (!user) {
+alert('Сначала войди в аккаунт владельца.');
+return;
+}
+try {
+const result = await accountApi('/api/admin/status', {}, await user.getIdToken());
+if (!result.isAdmin) throw new Error('Нет прав владельца.');
+document.getElementById('admin-ban-modal').style.display = 'flex';
+document.getElementById('admin-ban-error').textContent = '';
+} catch (error) {
+alert(error.message);
+}
+}
+
+function closeAdminPanel() {
+const modal = document.getElementById('admin-ban-modal');
+if (modal) modal.style.display = 'none';
+}
+
+async function banAccount() {
+const loginInput = document.getElementById('ban-login');
+const reasonInput = document.getElementById('ban-reason');
+const errorEl = document.getElementById('admin-ban-error');
+const login = loginInput.value.trim().toLowerCase();
+if (!login) {
+errorEl.textContent = 'Укажи логин аккаунта.';
+return;
+}
+if (!confirm(`Навсегда заблокировать и удалить аккаунт «${login}»? Это действие нельзя отменить.`)) return;
+try {
+const user = firebase.auth().currentUser;
+if (!user) throw new Error('Сессия владельца завершилась. Войди снова.');
+await accountApi('/api/admin/ban', {
+login,
+reason: reasonInput.value.trim()
+}, await user.getIdToken());
+errorEl.textContent = `Аккаунт «${login}» удалён и заблокирован без восстановления.`;
+loginInput.value = '';
+reasonInput.value = '';
+} catch (error) {
+errorEl.textContent = error.message;
 }
 }
 // Автопроверка авторизации при загрузке (только для игровых локаций)
@@ -265,7 +333,8 @@ if (page && !page.includes('index') && page !== '') {
 checkAuth();
 }
 });
-function loadProfile() {
+async function loadProfile() {
+if (!(await requireAccountSession())) return;
 const save = localStorage.getItem('catData');
 if (!save) {
 window.location.href = 'index.html';
@@ -321,16 +390,11 @@ document.getElementById('profile-energy').textContent = p.energy !== undefined ?
 document.getElementById('profile-level').textContent = p.level !== undefined ? p.level : 1;
 document.getElementById('profile-strength').textContent = p.strength !== undefined ? p.strength : 10;
 document.getElementById('profile-agility').textContent = p.agility !== undefined ? p.agility : 12;
+updateAdminPanelButton();
 }
 
 function goToGame() {
-const save = localStorage.getItem('catData');
-if (save) {
-const p = JSON.parse(save);
-window.location.href = getSavedGameLocation(p);
-} else {
-window.location.href = 'locations/forest.html';
-}
+loadGame();
 }
 
 window.addEventListener('load', () => {

@@ -1,0 +1,62 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "accounts": {
+      "$login": {
+        ".read": "auth != null && auth.uid === $login && !root.child('bans').child($login).exists()",
+        ".write": "auth != null && auth.uid === $login && !root.child('bans').child($login).exists()",
+        "catData": {
+          "login": {
+            ".validate": "newData.val() === $login"
+          },
+          "playerId": {
+            ".validate": "newData.val() === data.val()"
+          },
+          "role": {
+            ".write": "auth != null && newData.exists() && !root.child('bans').child(auth.uid).exists() && (auth.uid === $login || root.child('accounts').child(auth.uid).child('catData').child('role').val() === 'предводитель')",
+            ".validate": "newData.isString() && (newData.val() === data.val() || (root.child('accounts').child(auth.uid).child('catData').child('role').val() === 'предводитель' && (newData.val() === 'котёнок' || newData.val() === 'ученик' || newData.val() === 'воин' || newData.val() === 'целитель' || newData.val() === 'старейшина' || newData.val() === 'глашатай' || newData.val() === 'предводитель')))"
+          }
+        }
+      }
+    },
+    "_authUsers": {
+      ".read": false,
+      ".write": false
+    },
+    "bans": {
+      ".read": false,
+      ".write": false
+    },
+    "counter": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "online": {
+      ".read": "auth != null && !root.child('bans').child(auth.uid).exists()",
+      "$playerId": {
+        ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && (($playerId === root.child('accounts').child(auth.uid).child('playerId').val() && newData.child('login').val() === auth.uid) || (!newData.exists() && data.child('login').val() === auth.uid) || root.child('accounts').child(auth.uid).child('catData').child('role').val() === 'предводитель')",
+        "role": {
+          ".validate": "newData.isString() && (newData.val() === data.val() || newData.val() === root.child('accounts').child(auth.uid).child('catData').child('role').val() || (root.child('accounts').child(auth.uid).child('catData').child('role').val() === 'предводитель' && (newData.val() === 'котёнок' || newData.val() === 'ученик' || newData.val() === 'воин' || newData.val() === 'целитель' || newData.val() === 'старейшина' || newData.val() === 'глашатай' || newData.val() === 'предводитель')))"
+        },
+        "treatments": {
+          "$treatmentId": {
+            ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('online').child(root.child('accounts').child(auth.uid).child('playerId').val()).child('role').val() === 'целитель' || root.child('accounts').child(auth.uid).child('catData').child('role').val() === 'предводитель')"
+          }
+        }
+      }
+    },
+    "items": {
+      ".read": "auth != null && !root.child('bans').child(auth.uid).exists()",
+      "$location": {
+        ".write": "auth != null && !root.child('bans').child(auth.uid).exists()"
+      }
+    },
+    "chat": {
+      ".read": "auth != null && !root.child('bans').child(auth.uid).exists()",
+      "$messageId": {
+        ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && newData.child('senderLogin').val() === auth.uid && newData.child('sender').val() === root.child('accounts').child(auth.uid).child('catData').child('name').val()"
+      }
+    }
+  }
+}

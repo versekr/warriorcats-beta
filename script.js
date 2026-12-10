@@ -196,6 +196,11 @@ return playerId;
 // Имя локации по файлу страницы. Совпадает с тем, что сохраняется в catData.location.
 const LOCATION_PAGES = {
 'star-wastes.html': 'Бескрайние звёздные пустоши',
+'birchfor.html': 'Березовый лес-23',
+'birchfor2.html': 'Березовый лес-25',
+'plain.html': 'Равнина-24',
+'wetnook.html': 'Мокрый закуток-22',
+'woodlands.html': 'Перелесок-21',
 'forest2.html': 'Лес-04',
 'forest.html': 'Лес-01',
 'river.html': 'Река-02',
@@ -253,6 +258,11 @@ goTo('locations/star-wastes.html');
 const LOCATION_KEYS = {
 'Лес-01': 'forest', 'Лес-04': 'forest2', 'Река-02': 'river', 'тропа': 'path', 'центр': 'centere',
 'Бескрайние звёздные пустоши': 'star-wastes',
+'Березовый лес-23': 'birchfor',
+'Березовый лес-25': 'birchfor2',
+'Равнина-24': 'plain',
+'Мокрый закуток-22': 'wetnook',
+'Перелесок-21': 'woodlands',
 'лужайка': 'lawn', 'целитель': 'healden', 'лидерская': 'leaderden', 'старейшины': 'elderden',
 'ученики': 'studentden', 'бревно': 'driedlog', 'детская': 'kitden', 'пещерка': 'litlecawe',
 'мховаяямка': 'mossmink', 'скала': 'sharprock', 'пещеры': 'suncaves', 'воины': 'warriorden',
@@ -272,8 +282,11 @@ const location = player.location || getCurrentLocation();
 // Удаляем все предыдущие сессии этого игрока
 onlineRef.orderByChild('name').equalTo(player.name).once('value', (snapshot) => {
 snapshot.forEach((child) => {
-if (child.key !== playerId) {
-onlineRef.child(child.key).remove();
+const previousSession = child.val();
+if (child.key !== playerId && previousSession && previousSession.login === localStorage.getItem('currentLogin')) {
+onlineRef.child(child.key).remove().catch((error) => {
+console.error('Не удалось удалить предыдущую онлайн-сессию:', error);
+});
 }
 });
 });
@@ -300,6 +313,17 @@ lastSeen: firebase.database.ServerValue.TIMESTAMP
 if (player.skin) onlineData.skin = player.skin;
 myOnlineRef.update(onlineData).then(() => {
 listenTreatments();
+myOnlineRef.child('role').on('value', (snapshot) => {
+const role = snapshot.val();
+if (!role || role === player.role) return;
+player.role = role;
+localStorage.setItem('catData', JSON.stringify(player));
+updatePlayerDisplay();
+updateCatName();
+if (typeof saveAccount === 'function') {
+saveAccount().catch((error) => console.error('Не удалось сохранить новую роль:', error));
+}
+});
 }).catch((error) => {
 console.error('Не удалось подключиться к онлайн-состоянию игрока:', error);
 });
@@ -720,9 +744,10 @@ if (!player.name) return;
 db.ref("chat").push({
 text: text,
 sender: player.name,
+senderLogin: localStorage.getItem('currentLogin'),
 color: player.color || '',
 timestamp: firebase.database.ServerValue.TIMESTAMP
-});
+}).catch((error) => console.error('Не удалось отправить сообщение в чат:', error));
 input.value = "";
 }
 // Получение цвета для отображения в чате
@@ -747,6 +772,11 @@ catName.innerHTML = `${idText}${escapeHtml(player.name)} | ${escapeHtml(player.r
 }
 // Навигация
 var LOCATION_BY_CODE = {
+1020: "locations/woodlands.html",
+1021: "locations/wetnook.html",
+1022: "locations/birchfor.html",
+1023: "locations/plain.html",
+1019: "locations/birchfor2.html",
 6020: "locations/river.html",
 6014: "locations/camp.html",
 1001: "locations/forest.html",
@@ -766,7 +796,8 @@ var LOCATION_BY_CODE = {
 1015: "locations/studentden.html",
 1016: "locations/suncaves.html",
 1017: "locations/warriorden.html",
-1018: "locations/herb-cave.html"
+1018: "locations/herb-cave.html",
+1024: "locations/pth.html"
 };
 function moving(code, theme) {
 const url = LOCATION_BY_CODE[code];
@@ -827,13 +858,28 @@ goTo(url);
 }
 // ===== ИНИЦИАЛИЗАЦИЯ =====
 window.onload = function () {
+if (!gamePage) return;
+if (typeof requireAccountSession === 'function') {
+requireAccountSession().then((authorized) => {
+if (authorized) initializeGamePage();
+});
+return;
+}
+initializeGamePage();
+};
+
+function initializeGamePage() {
 loadPlayerData();
 if (gamePage) {
 setInterval(() => {
-if (typeof saveAccount === 'function') saveAccount().catch(() => {});
+if (typeof saveAccount === 'function') {
+saveAccount().catch((error) => console.error('Не удалось автоматически сохранить персонажа:', error));
+}
 }, 5000);
 const saveOnExit = () => {
-if (typeof saveAccount === 'function') saveAccount().catch(() => {});
+if (typeof saveAccount === 'function') {
+saveAccount().catch((error) => console.error('Не удалось сохранить персонажа перед закрытием:', error));
+}
 };
 window.addEventListener('pagehide', saveOnExit);
 document.addEventListener('visibilitychange', () => {
@@ -892,7 +938,7 @@ condition: player.condition || null
 });
 }
 }, 10000);
-};
+}
 // Для страницы создания персонажа
 function createCharacter() {
 document.getElementById("start-screen").style.display = "none";
@@ -1440,7 +1486,7 @@ const panel = document.getElementById('actions-panel');
 if (panel) panel.classList.toggle('open');
 }
 function changePlayerRole(targetId) {
-if (player.name !== 'версек') {
+if (player.role !== 'предводитель') {
 alert('Только предводитель может менять роли');
 return;
 }
@@ -1451,8 +1497,18 @@ if (!roles.includes(currentRole)) {
 alert('Неизвестная роль. Доступно: ' + roles.join(', '));
 return;
 }
-onlineRef.child(targetId).update({ role: currentRole });
+const targetRef = onlineRef.child(targetId);
+targetRef.once('value').then((snapshot) => {
+const target = snapshot.val();
+if (!target || !target.login) throw new Error('Не удалось найти аккаунт игрока.');
+return accountsRef.child(target.login).child('catData').child('role').set(currentRole)
+  .then(() => targetRef.update({ role: currentRole }));
+}).then(() => {
 addLog(`Роль изменена на: ${currentRole}`);
+}).catch((error) => {
+console.error('Не удалось изменить роль игрока:', error);
+alert('Не удалось изменить роль игрока. Проверь подключение.');
+});
 }
 function getNumericId(callback) {
 let numericId = localStorage.getItem("numericId");
@@ -1912,31 +1968,10 @@ loadInventory();
 }
 
 async function applyRemoteSplint(targetId, partKey, treatment) {
-let login;
 const onlineSnapshot = await onlineRef.child(targetId).once('value');
-login = onlineSnapshot.val() && onlineSnapshot.val().login;
-
-if (!login) {
-const accountSnapshot = await accountsRef.orderByChild('playerId').equalTo(targetId).once('value');
-if (accountSnapshot.exists()) login = Object.keys(accountSnapshot.val())[0];
-}
-if (!login) throw new Error(`Не найден аккаунт для игрока ${targetId}`);
-
-const accountRef = accountsRef.child(login).child('catData');
+if (!onlineSnapshot.exists()) throw new Error(`Игрок ${targetId} больше не в сети`);
 const onlineCondition = onlineSnapshot.val() && onlineSnapshot.val().condition;
-const accountSnapshot = await accountRef.once('value');
-const savedCat = accountSnapshot.val();
-if (!savedCat) throw new Error(`Не найдено сохранение игрока ${targetId}`);
-const condition = savedCat.condition || {};
-const bodyParts = Object.assign(
-defaultBodyParts(),
-onlineCondition && onlineCondition.bodyParts,
-condition.bodyParts
-);
-const onlinePart = onlineCondition && onlineCondition.bodyParts && onlineCondition.bodyParts[partKey];
-if (bodyParts[partKey].status !== 'broken' && onlinePart && onlinePart.status === 'broken') {
-bodyParts[partKey] = onlinePart;
-}
+const bodyParts = Object.assign(defaultBodyParts(), onlineCondition && onlineCondition.bodyParts);
 if (bodyParts[partKey].status !== 'broken') {
 throw new Error(`Перелом ${partKey} больше не требует шины`);
 }
@@ -1946,15 +1981,6 @@ throw new Error('Сначала нужно остановить кровотеч
 if (bodyParts[partKey].fractureType === 'open' && !bodyParts[partKey].bandaged) {
 throw new Error('Открытый перелом нужно обработать лечебной повязкой');
 }
-bodyParts[partKey] = Object.assign({}, bodyParts[partKey], { status: 'splinted' });
-const brokenBones = Object.keys(bodyParts)
-.filter((key) => bodyParts[key].status === 'broken')
-.map(getPartName);
-await accountRef.child('condition').update({ bodyParts, brokenBones });
-savedCat.condition = Object.assign({}, condition, { bodyParts, brokenBones });
-
-try {
-await onlineRef.child(targetId).update({ condition: savedCat.condition });
 const treatmentsRef = onlineRef.child(targetId).child('treatments');
 const pendingSnapshot = await treatmentsRef.once('value');
 let alreadyPending = false;
@@ -1965,9 +1991,6 @@ alreadyPending = true;
 }
 });
 if (!alreadyPending) await treatmentsRef.push(treatment);
-} catch (error) {
-console.error('Лечение сохранено в аккаунте, но не удалось синхронизировать онлайн-сессию:', error);
-}
 }
 
 function closeSplintMinigame() {
@@ -2495,19 +2518,32 @@ const days = Math.floor((Date.now() - player.createdAt) / (1000 * 60 * 60 * 24))
 return days;
 }
 
+let deathCleanupPending = false;
 function checkDeath() {
 if ((player.health || 0) <= 0) {
-if (typeof myOnlineRef !== 'undefined' && myOnlineRef) myOnlineRef.remove();
+if (deathCleanupPending) return true;
+deathCleanupPending = true;
 const login = localStorage.getItem('currentLogin');
-if (login && typeof accountsRef !== 'undefined') {
-accountsRef.child(login).remove();
+const currentUser = firebase.auth().currentUser;
+if (!login || !currentUser || currentUser.uid !== login || typeof accountApi !== 'function') {
+deathCleanupPending = false;
+alert('Персонаж умер, но не удалось проверить аккаунт. Проверь подключение и повтори вход.');
+return true;
 }
+currentUser.getIdToken().then((idToken) =>
+accountApi('/api/account/death', {}, idToken)
+).then(() => firebase.auth().signOut()).then(() => {
 localStorage.removeItem('catData');
 localStorage.removeItem('playerId');
 localStorage.removeItem('numericId');
 localStorage.removeItem('currentLogin');
 alert('Ваш персонаж умер. Вы можете создать нового кота.');
 window.location.href = 'index.html';
+}).catch((error) => {
+deathCleanupPending = false;
+console.error('Не удалось удалить аккаунт погибшего персонажа:', error);
+alert('Не удалось завершить удаление аккаунта после смерти. Проверь подключение и перезайди.');
+});
 return true;
 }
 return false;
