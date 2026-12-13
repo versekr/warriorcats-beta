@@ -54,6 +54,7 @@
 <div class="controls-row">
 <select name="going2" size="1">
 <option value="6020">протяжная речка</option>
+<option value="1024">тропа</option>
 <option value="1004">???</option>
 </select>
 <input class="okk" type="submit" value="→" onclick="moving(parseInt(document.querySelector('select[name=going2]').value, 10), 'move'); return false;">
@@ -93,10 +94,15 @@
 <button onclick="closePlayers()">Закрыть</button>
 </div>
 </div>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<!-- Подключаем старую версию Firebase (v8) -->
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<!-- Ваши скрипты остаются как были -->
+<script src="account-config.js"></script>
 <script src="script.js"></script>
 <script src="auth.js"></script>
+<script src="minigame-hunt.js"></script>
 <div id="condition-modal" class="condition-modal">
 <div class="condition-box">
 <h2>Состояние</h2>

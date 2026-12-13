@@ -95,10 +95,15 @@
 <button onclick="dropAllItems()" style="background:linear-gradient(135deg,#c0392b,#8b1a0e);">Выложить всё</button>
 <button onclick="closeInventory()">Закрыть</button>
 </div>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<!-- Подключаем старую версию Firebase (v8) -->
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<!-- Ваши скрипты остаются как были -->
+<script src="account-config.js"></script>
 <script src="script.js"></script>
 <script src="auth.js"></script>
+<script src="minigame-hunt.js"></script>
 <div id="condition-modal" class="condition-modal">
 <div class="condition-box">
 <h2>Состояние</h2>
